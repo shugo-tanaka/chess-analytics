@@ -1,28 +1,23 @@
-"""
-pull_games.py
-
-Pulls full chess.com game history for a given username and saves each
-month's raw game data as JSON under data/raw/, one file per month
-(e.g. data/raw/2019-03.json).
-"""
-
 import json
+import os
 import time
 from pathlib import Path
 
 import requests
+from dotenv import load_dotenv
 
-USERNAME = "Shugot"
+load_dotenv()
+
+USERNAME = os.environ["CHESS_USERNAME"]
 OUTPUT_DIR = Path("data/raw")
 REQUEST_DELAY_SECONDS = 0.5
 
 headers = {
-    "User-Agent": f"ChessDataExtractor/1.0 (contact: shugotan18@gmail.com)"
+    "User-Agent": f"ChessDataExtractor/1.0 (contact: {os.environ['CONTACT_EMAIL']})"
 }
 
 
-def fetch_rating_summary(username: str) -> None:
-    """Print current ratings for rapid/blitz/bullet, just as a check."""
+def fetch_rating_summary(username):
     url = f"https://api.chess.com/pub/player/{username}/stats"
     response = requests.get(url, headers=headers)
 
@@ -37,8 +32,7 @@ def fetch_rating_summary(username: str) -> None:
             print(f"{username}'s {category.replace('chess_', '')} rating: {rating}")
 
 
-def fetch_archive_urls(username: str) -> list[str]:
-    """Get the list of monthly archive URLs for this player's full history."""
+def fetch_archive_urls(username):
     url = f"https://api.chess.com/pub/player/{username}/games/archives"
     response = requests.get(url, headers=headers)
 
@@ -49,14 +43,12 @@ def fetch_archive_urls(username: str) -> list[str]:
     return response.json().get("archives", [])
 
 
-def month_key_from_archive_url(archive_url: str) -> str:
-    """Turn '.../games/2019/03' into '2019-03' for use as a filename."""
+def month_key_from_archive_url(archive_url):
     year, month = archive_url.rstrip("/").split("/")[-2:]
     return f"{year}-{month}"
 
 
-def fetch_and_save_month(archive_url: str) -> None:
-    """Fetch one month's games and save, unless already saved."""
+def fetch_and_save_month(archive_url):
     month_key = month_key_from_archive_url(archive_url)
     out_path = OUTPUT_DIR / f"{month_key}.json"
 
@@ -76,7 +68,7 @@ def fetch_and_save_month(archive_url: str) -> None:
     time.sleep(REQUEST_DELAY_SECONDS)
 
 
-def main() -> None:
+def main():
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
     fetch_rating_summary(USERNAME)

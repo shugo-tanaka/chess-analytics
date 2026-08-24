@@ -1,24 +1,16 @@
-"""
-load_games.py
-
-Loads chess.com game JSON (already pulled by pull_games.py into data/raw/)
-into BigQuery as a single raw table, using schema autodetection .
-
-Auth: run `gcloud auth application-default login` once before using this,
-or set GOOGLE_APPLICATION_CREDENTIALS to a service account key path.
-
-Usage (run from the chess-analytics/ project root): python3 load_games.py
-"""
-
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
+from dotenv import load_dotenv
 from google.cloud import bigquery
 
-PROJECT_ID = "chess-analytics-506201"
+load_dotenv()
+
+PROJECT_ID = os.environ["GCP_PROJECT_ID"]
 DATASET_ID = "chess_analytics"
 TABLE_ID = "raw_games"
 LOCATION = "US"
@@ -27,15 +19,13 @@ RAW_DIR = Path("data/raw")
 
 
 def sanitize_player(player: dict) -> dict:
-    """BigQuery column names can't contain '@', so rename chess.com's
-    '@id' field (a profile URL) to something schema-safe before loading."""
+    # BigQuery won't accept "@id" as a column name
     if "@id" in player:
         player["profile_url"] = player.pop("@id")
     return player
 
 
 def load_all_games() -> list[dict]:
-    """Read every monthly JSON file and tag each game with load metadata."""
     all_games = []
     loaded_at = datetime.now(timezone.utc).isoformat()
 
@@ -44,8 +34,6 @@ def load_all_games() -> list[dict]:
         for game in games:
             sanitize_player(game["white"])
             sanitize_player(game["black"])
-
-            # Metadata prefixed with _ to keep it visually distinct from chess.com's own fields. useful later for dbt source freshness checks and for tracing a row back to its file.
             game["_source_file"] = path.name
             game["_loaded_at"] = loaded_at
             all_games.append(game)
@@ -70,7 +58,7 @@ def main() -> None:
     job_config = bigquery.LoadJobConfig(
         source_format=bigquery.SourceFormat.NEWLINE_DELIMITED_JSON,
         autodetect=True,
-        write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE,
+        write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE,  # switch to WRITE_APPEND once pulling weekly
     )
 
     load_job = client.load_table_from_json(games, table_ref, job_config=job_config)
